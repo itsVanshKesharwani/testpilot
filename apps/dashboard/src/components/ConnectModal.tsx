@@ -5,7 +5,7 @@ import { useStore } from "../store";
 import { Button, Chip, Field, Kicker, StatusDot, cx, inputCls } from "./ui";
 
 export function ConnectModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { status, connect, busy } = useStore();
+  const { status, connect, busy, error, clearError } = useStore();
   const [mode, setMode] = useState<"demo" | "real">("demo");
   const [baseUrl, setBaseUrl] = useState("http://localhost:8000");
   const [apiToken, setApiToken] = useState("");
@@ -17,11 +17,13 @@ export function ConnectModal({ open, onClose }: { open: boolean; onClose: () => 
       setMode(status.mode);
       setBaseUrl(status.config.baseUrl ?? "http://localhost:8000");
       setLocalError(null);
+      clearError();
     }
-  }, [open, status]);
+  }, [open, status, clearError]);
 
   const submit = async () => {
     setLocalError(null);
+    clearError();
     if (mode === "real" && (!baseUrl || !apiToken || !environmentKey)) {
       setLocalError("URL, API token and environment key are all required.");
       return;
@@ -34,9 +36,13 @@ export function ConnectModal({ open, onClose }: { open: boolean; onClose: () => 
       );
       onClose();
     } catch {
-      // error already in store
+      // store holds the error; surfaced inside the modal below
     }
   };
+
+  // Failures must be visible where the user is looking - the page-level
+  // banner sits behind this overlay.
+  const shownError = localError ?? error;
 
   const info = status?.info;
 
@@ -143,7 +149,12 @@ export function ConnectModal({ open, onClose }: { open: boolean; onClose: () => 
               )}
             </AnimatePresence>
 
-            {localError && <div className="mt-3 text-[12px] text-coral">{localError}</div>}
+            {shownError && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-coral/35 bg-coral/[0.08] px-3.5 py-3 text-[12px] leading-relaxed text-coral">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 flex-1 break-words">{shownError}</span>
+              </div>
+            )}
 
             <div className="mt-5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[11.5px] text-mist">

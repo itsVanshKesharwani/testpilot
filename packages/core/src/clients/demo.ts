@@ -275,6 +275,29 @@ export class DemoFlagsmithClient implements FlagsmithClient {
     return { sent, exposures, conversions };
   }
 
+  /**
+   * Persisted with the engine's state.json. Without this a restart emptied
+   * the simulator (every old plan then failed with "Experiment not found")
+   * and the id counter restarted at 4200, handing a *new* plan an id an
+   * *old* plan already owned - which silently merged their traffic totals.
+   */
+  exportState(): { nextId: number; experiments: DemoExperiment[] } {
+    return { nextId: this.nextId, experiments: [...this.experiments.values()] };
+  }
+
+  loadState(data: unknown): void {
+    if (!data || typeof data !== "object") return;
+    const snap = data as { nextId?: unknown; experiments?: unknown };
+    const list = Array.isArray(snap.experiments) ? (snap.experiments as DemoExperiment[]) : [];
+    this.experiments = new Map(list.filter((e) => e && typeof e.id === "number").map((e) => [e.id, e]));
+
+    // Never reissue an id that is already on record, whatever the snapshot says.
+    const highest = [...this.experiments.keys()].reduce((m, id) => Math.max(m, id), BASE_ID);
+    const saved = typeof snap.nextId === "number" ? snap.nextId : BASE_ID;
+    this.nextId = Math.max(saved, highest + 1, BASE_ID);
+    this.connected = true;
+  }
+
   private ensureConnected(): void {
     if (!this.connected) throw new Error("Not connected. Call connect() first.");
   }

@@ -13,7 +13,6 @@
  *
  * NOTE: stdout carries MCP frames only - all logging goes to stderr.
  */
-import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -26,8 +25,8 @@ import {
   type SnippetLanguage,
 } from "@testpilot/core";
 
-const stateDir = process.env.TESTPILOT_STATE_DIR ?? join(process.cwd(), ".testpilot");
-const engine = new Engine(stateDir);
+// The engine resolves the shared workspace-root `.testpilot/` unless overridden.
+const engine = new Engine(process.env.TESTPILOT_STATE_DIR);
 
 const variantSchema = z.object({
   key: z

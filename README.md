@@ -31,6 +31,16 @@ npx tsx scripts/api-e2e.ts     # HTTP lifecycle + token checks
 npx tsx scripts/visual-check.ts # real Chrome: full UI flow + screenshots
 ```
 
+With the dev dashboard running (`npm run dev:dashboard`) you can also prove the
+API-down experience:
+
+```bash
+# stop the API first, then:
+npx tsx scripts/ui-connection-check.ts down     # actionable banner, no bare 500
+npx tsx scripts/ui-connection-check.ts recover  # starts the API, expects self-heal
+npx tsx scripts/ui-connection-check.ts up       # healthy, no stale banner
+```
+
 ## Three ways to drive it
 
 ### 1. MCP server (your coding agent)
@@ -118,6 +128,11 @@ State is shared: MCP, CLI, API and dashboard all read and write `.testpilot/stat
 ## Notes
 
 - Node 24+, npm 11+.
+- State lives in `.testpilot/state.json` at the **workspace root** no matter
+  whether you start it through the API, the CLI or the MCP server (the engine
+  resolves the folder itself, so every surface shares one state file). The
+  folder is gitignored, so a real Flagsmith token stored there can never be
+  committed.
 - Verdict: Beta(1+conversions, 1+exposures−conversions) posterior, 4,000 Monte-Carlo draws, seeded for reproducible demos. `P(best)` sums to 1; ≥95% triggers a ship recommendation.
 - Flagsmith experimentation is beta; results payload shapes vary, so `normalizeResults` defensively walks the response and falls back to its own Bayesian computation.
 - Flagsmith docs: [Experimentation](https://docs.flagsmith.com/experimentation), [MCP server](https://docs.flagsmith.com/integrating-with-flagsmith/mcp-server).

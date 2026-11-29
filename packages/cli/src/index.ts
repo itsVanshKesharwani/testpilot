@@ -13,11 +13,10 @@
  *   testpilot results <planId>
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Command } from "commander";
 import { Engine, SNIPPET_LANGUAGES, generateSnippet, type PlanInput } from "@testpilot/core";
 
-const engine = new Engine(process.env.TESTPILOT_STATE_DIR ?? join(process.cwd(), ".testpilot"));
+const engine = new Engine(process.env.TESTPILOT_STATE_DIR);
 await engine.init();
 
 const program = new Command();

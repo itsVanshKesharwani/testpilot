@@ -39,4 +39,13 @@ export interface FlagsmithClient {
     count: number,
     opts?: { conversionRate?: number },
   ): Promise<TrafficResult>;
+
+  /**
+   * Optional persistence for clients that keep their own memory (the
+   * simulator). The engine stores whatever this returns in state.json and
+   * hands it back on the next boot, so experiments, traffic splits and id
+   * sequences survive a restart instead of vanishing or being reissued.
+   */
+  exportState?(): unknown;
+  loadState?(data: unknown): void;
 }

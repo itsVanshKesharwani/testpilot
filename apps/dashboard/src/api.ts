@@ -14,7 +14,17 @@ import type {
   TrafficStats,
 } from "./types";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** 503 comes from the dev proxy when the API process is down. */
+const isApiDown = (status: number) => status === 503;
+
+async function request<T>(path: string, init?: RequestInit, attempt = 0): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  // Only safe to replay reads: a POST that never reached the server would be
+  // retried too, but a 503 from the proxy means it was never delivered.
+  const retryable = method === "GET";
+
   let res: Response;
   try {
     res = await fetch(path, {
@@ -22,13 +32,33 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
     });
   } catch {
-    throw new Error("Cannot reach the TestPilot API. Is `npm run dev` running?");
+    if (retryable && attempt < 2) {
+      await sleep(600 * (attempt + 1));
+      return request<T>(path, init, attempt + 1);
+    }
+    throw new Error(
+      "Cannot reach the TestPilot API - it is not running on http://localhost:8787. Start it with `npm run dev`, then this page recovers on its own.",
+    );
   }
+
+  if (isApiDown(res.status)) {
+    if (retryable && attempt < 2) {
+      await sleep(600 * (attempt + 1));
+      return request<T>(path, init, attempt + 1);
+    }
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error ?? apiDownMessage());
+  }
+
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     throw new Error(data.error ?? `Request failed (${res.status})`);
   }
   return data;
+}
+
+function apiDownMessage(): string {
+  return "Cannot reach the TestPilot API - it is not running on http://localhost:8787. Start it with `npm run dev`, then this page recovers on its own.";
 }
 
 const post = <T>(path: string, body?: unknown) =>

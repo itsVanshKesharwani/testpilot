@@ -7,6 +7,7 @@
  * requires the plan's approval token - the "human approves changes"
  * guarantee, enforced in one place.
  */
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type {
@@ -33,9 +34,42 @@ interface EngineState {
   activity: ActivityEntry[];
   /** Simulated users sent per experiment (demo + real), for the UI. */
   traffic: Record<string, { sent: number; exposures: number; conversions: number }>;
+  /** Simulator memory (experiments, id sequence) so restarts keep history. */
+  demo?: unknown;
 }
 
 const MAX_ACTIVITY = 300;
+
+/**
+ * State must live in the same file no matter which surface opens it - the
+ * API (`npm run start` runs with apps/api as cwd), the CLI, the MCP server
+ * and `npm test` all have different working directories. Walk up to the
+ * workspace root so every one of them shares `.testpilot/state.json`.
+ */
+function defaultStateDir(): string {
+  let dir = process.cwd();
+  let root: string | null = null;
+  for (;;) {
+    const pkgPath = join(dir, "package.json");
+    if (existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { name?: string; workspaces?: unknown };
+        if (pkg.name === "testpilot" || Array.isArray(pkg.workspaces)) {
+          root = dir;
+          break;
+        }
+      } catch {
+        // unreadable package.json - keep walking
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  // Always inside `.testpilot/` - that folder is gitignored, so a real
+  // Flagsmith token in state.json can never be committed by accident.
+  return join(root ?? process.cwd(), ".testpilot");
+}
 
 export interface StatusView {
   connected: boolean;
@@ -50,7 +84,7 @@ export class Engine {
   private readonly stateFile: string;
   private writing: Promise<void> = Promise.resolve();
 
-  constructor(stateDir = join(process.cwd(), ".testpilot")) {
+  constructor(stateDir = defaultStateDir()) {
     this.stateFile = join(stateDir, "state.json");
     this.state = {
       connection: { mode: "demo" },
@@ -85,6 +119,12 @@ export class Engine {
             environmentKey: conn.environmentKey,
           })
         : new DemoFlagsmithClient();
+    // Restore simulator memory (experiments + id sequence) before use.
+    try {
+      this.client.loadState?.(this.state.demo);
+    } catch {
+      // Corrupt snapshot - the simulator starts empty rather than refusing to boot.
+    }
     try {
       this.info = await this.client.connect();
     } catch (err) {
@@ -109,6 +149,7 @@ export class Engine {
         config.mode === "real"
           ? "Could not reach Flagsmith with those details. Check the URL, token and environment key."
           : "Simulator failed to start.",
+        502,
       );
     }
     await this.save();
@@ -332,8 +373,15 @@ export class Engine {
   /* ---------------- persistence ---------------- */
 
   private async save(): Promise<void> {
+    // Fold the simulator's memory into the snapshot so a restart restores it.
+    const exported = this.client?.exportState?.();
+    if (exported !== undefined) this.state.demo = exported;
+
     this.writing = this.writing.then(async () => {
       try {
+        // Re-create the folder every write: if it is deleted while the
+        // process is alive the old code failed silently forever after.
+        await mkdir(dirname(this.stateFile), { recursive: true });
         await writeFile(this.stateFile, JSON.stringify(this.state, null, 2), "utf8");
       } catch {
         // Non-fatal: the in-memory state is still authoritative.

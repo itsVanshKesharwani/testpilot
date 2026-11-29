@@ -115,6 +115,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setExperiments(e.experiments);
       setActivity(a.activity);
       setActivePlanId((prev) => prev ?? p.plans[0]?.id ?? null);
+      // The API answered, so a "cannot reach" / proxy-500 banner is stale -
+      // clear it, otherwise a recovered server still looks broken.
+      setError((prev) => (prev && /cannot reach the testpilot api|request failed \(500\)/i.test(prev) ? null : prev));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -151,6 +154,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  const clearError = useCallback(() => setError(null), []);
+  const dismissToast = useCallback(() => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+  }, []);
 
   const store: Store = {
     view,
@@ -236,8 +246,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     },
 
-    clearError: () => setError(null),
-    dismissToast: () => setToast(null),
+    clearError,
+    dismissToast,
   };
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

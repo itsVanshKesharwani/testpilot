@@ -4,4 +4,7 @@ dist/
 .env.local
 *.log
 .testpilot/
+# Safety net: engine state (may hold a real Flagsmith token) must never be
+# committed, even if it ever lands outside .testpilot/.
+/state.json
 .DS_Store

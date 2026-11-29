@@ -29,14 +29,21 @@ const here = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(here, "../../dashboard/dist");
 const port = Number(process.env.PORT ?? 8787);
 
-const engine = new Engine(process.env.TESTPILOT_STATE_DIR ?? join(process.cwd(), ".testpilot"));
+// Shares `.testpilot/state.json` with the CLI, MCP server and dashboard -
+// the engine resolves it relative to the workspace root, not this cwd.
+const engine = new Engine(process.env.TESTPILOT_STATE_DIR);
 await engine.init();
 
 const app = new Hono();
 app.use("/api/*", cors());
 
+/**
+ * TestPilotError is always something the caller can act on (bad input, a
+ * refused approval, Flagsmith saying no), so it must never masquerade as an
+ * opaque 500. Anything genuinely unexpected still returns 500.
+ */
 function errorStatus(err: unknown): number {
-  if (err instanceof TestPilotError && err.status && err.status < 500) return err.status;
+  if (err instanceof TestPilotError) return err.status ?? 400;
   return 500;
 }
 
